@@ -3,6 +3,7 @@ import type { PRContext, RepositoryContext } from "@repo/github";
 import { chunkRepository } from "../chunk/index.js";
 
 import { generateText } from "./client.js";
+import { prepareRepositoryContext } from "./mapreduce.js";
 import {
   parseReadmeResult,
   parseReviewResult,
@@ -16,10 +17,9 @@ import {
 } from "./prompts/index.js";
 import { withRetry } from "./retry.js";
 import type { ReadmeResult, ReviewResult, SummaryResult } from "./types";
-import { MAX_CONTEXT_TOKENS } from "./config.js";
 
 /**
- * Generates a repository summary using a single LLM request.
+ * Generates a repository summary using single-pass or hybrid Map-Reduce.
  */
 export async function generateSummary(
   repository: RepositoryContext,
@@ -28,23 +28,23 @@ export async function generateSummary(
 
   const chunkResult = chunkRepository(repository);
 
-  if (chunkResult.metadata.totalEstimatedTokens > MAX_CONTEXT_TOKENS) {
-    throw new Error(
-      `Repository is too large (${chunkResult.metadata.totalEstimatedTokens} estimated tokens).`,
-    );
-  }
-
   console.log(
     `📦 ${chunkResult.metadata.totalChunks} chunk(s), ${chunkResult.metadata.totalEstimatedTokens} estimated tokens`,
+  );
+
+  const context = await prepareRepositoryContext(
+    repository,
+    chunkResult,
+    "summary",
   );
 
   const prompt = `
 ${buildSystemPrompt()}
 
-${buildSummaryPrompt(repository, chunkResult)}
+${buildSummaryPrompt(repository, context)}
 `;
 
-  console.log("🤖 Sending request to LLM...");
+  console.log("🤖 Sending final summary request to LLM...");
 
   const response = await withRetry(() => generateText(prompt));
 
@@ -54,7 +54,7 @@ ${buildSummaryPrompt(repository, chunkResult)}
 }
 
 /**
- * Generates a README using a single LLM request.
+ * Generates a README using single-pass or hybrid Map-Reduce.
  */
 export async function generateReadme(
   repository: RepositoryContext,
@@ -63,23 +63,23 @@ export async function generateReadme(
 
   const chunkResult = chunkRepository(repository);
 
-  if (chunkResult.metadata.totalEstimatedTokens > MAX_CONTEXT_TOKENS) {
-    throw new Error(
-      `Repository is too large (${chunkResult.metadata.totalEstimatedTokens} estimated tokens).`,
-    );
-  }
-
   console.log(
     `📦 ${chunkResult.metadata.totalChunks} chunk(s), ${chunkResult.metadata.totalEstimatedTokens} estimated tokens`,
+  );
+
+  const context = await prepareRepositoryContext(
+    repository,
+    chunkResult,
+    "readme",
   );
 
   const prompt = `
 ${buildSystemPrompt()}
 
-${buildReadmePrompt(repository, chunkResult)}
+${buildReadmePrompt(repository, context)}
 `;
 
-  console.log("🤖 Sending request to LLM...");
+  console.log("🤖 Sending final README request to LLM...");
 
   const response = await withRetry(() => generateText(prompt));
 
@@ -89,7 +89,7 @@ ${buildReadmePrompt(repository, chunkResult)}
 }
 
 /**
- * Reviews a pull request using a single LLM request.
+ * Reviews a pull request using single-pass or hybrid Map-Reduce.
  */
 export async function reviewPullRequest(
   repository: RepositoryContext,
@@ -99,23 +99,23 @@ export async function reviewPullRequest(
 
   const chunkResult = chunkRepository(repository);
 
-  if (chunkResult.metadata.totalEstimatedTokens > MAX_CONTEXT_TOKENS) {
-    throw new Error(
-      `Repository is too large (${chunkResult.metadata.totalEstimatedTokens} estimated tokens).`,
-    );
-  }
-
   console.log(
     `📦 ${chunkResult.metadata.totalChunks} chunk(s), ${chunkResult.metadata.totalEstimatedTokens} estimated tokens`,
+  );
+
+  const context = await prepareRepositoryContext(
+    repository,
+    chunkResult,
+    "review",
   );
 
   const prompt = `
 ${buildSystemPrompt()}
 
-${buildReviewPrompt(repository, pr, chunkResult)}
+${buildReviewPrompt(repository, pr, context)}
 `;
 
-  console.log("🤖 Sending request to LLM...");
+  console.log("🤖 Sending final PR review request to LLM...");
 
   const response = await withRetry(() => generateText(prompt));
 

@@ -1,7 +1,7 @@
 import type { RepositoryContext } from "@repo/github";
 
 import { estimateFileTokens } from "./estimator.js";
-import { MAX_CHUNK_TOKENS } from "./constants.js";
+import { MAX_CHUNK_TOKENS, MAX_FILE_CONTENT_CHARS } from "./constants.js";
 import type {
   ChunkFile,
   ChunkMetadata,
@@ -9,21 +9,64 @@ import type {
   RepositoryChunk,
 } from "./types";
 
+const IGNORED_LOCKFILES = new Set([
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "bun.lockb",
+  "bun.lock",
+]);
+
+function shouldSkipChunkFile(filePath: string): boolean {
+  const normalized = filePath.replaceAll("\\", "/").toLowerCase();
+  const fileName = normalized.split("/").pop() ?? normalized;
+
+  if (IGNORED_LOCKFILES.has(fileName) || fileName === "changelog.md") {
+    return true;
+  }
+
+  if (
+    normalized.includes("/test/") ||
+    normalized.includes("/tests/") ||
+    normalized.includes("/__tests__/") ||
+    normalized.includes("/__snapshots__/") ||
+    /\.(test|spec)\.[^.]+$/.test(fileName) ||
+    fileName.endsWith(".snap")
+  ) {
+    return true;
+  }
+
+  if (
+    fileName.endsWith(".min.js") ||
+    fileName.endsWith(".min.css") ||
+    fileName.endsWith(".map") ||
+    fileName.endsWith(".d.ts")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Splits a RepositoryContext into AI-friendly chunks.
  */
 export function chunkRepository(repository: RepositoryContext): ChunkResult {
   const chunks: RepositoryChunk[] = [];
+  const filtered = repository.files.filter(
+    (file) => !shouldSkipChunkFile(file.path),
+  );
+  const filesToChunk = filtered.length > 0 ? filtered : repository.files;
 
   let currentChunk: RepositoryChunk = createChunk(1);
 
-  for (const file of repository.files) {
+  for (const file of filesToChunk) {
     const estimatedTokens = estimateFileTokens(file);
 
     const chunkFile: ChunkFile = {
       ...file,
       estimatedTokens,
-      characters: file.content.length,
+      characters: Math.min(file.content.length, MAX_FILE_CONTENT_CHARS),
     };
 
     // If adding this file exceeds the chunk limit,

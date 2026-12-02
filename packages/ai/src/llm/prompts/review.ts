@@ -5,8 +5,20 @@ import { formatChunkResult, type ChunkResult } from "../../chunk/index.js";
 export function buildReviewPrompt(
   repository: RepositoryContext,
   pr: PRContext,
-  chunkResult: ChunkResult,
+  context: ChunkResult | string,
 ): string {
+  const formattedContext =
+    typeof context === "string" ? context : formatChunkResult(context);
+
+  const changedFilesBlock = pr.files
+    .map((file) => {
+      const patch = file.patch
+        ? `\n\`\`\`diff\n${file.patch.slice(0, 4000)}\n\`\`\``
+        : "";
+      return `- ${file.path} (${file.status}, +${file.additions}/-${file.deletions})${patch}`;
+    })
+    .join("\n\n");
+
   return `
 Repository:
 ${repository.repositoryName}
@@ -37,13 +49,13 @@ ${pr.metadata.additions}
 Deletions:
 ${pr.metadata.deletions}
 
-Changed Files:
+Changed Files & Diffs:
 
-${pr.files.map((file) => `- ${file.path}`).join("\n")}
+${changedFilesBlock}
 
 Repository Context:
 
-${formatChunkResult(chunkResult)}
+${formattedContext}
 
 Review this pull request like a Senior Software Engineer.
 

@@ -17,10 +17,42 @@ interface OpenRouterResponse {
   };
 }
 
+export class OpenRouterError extends Error {
+  status?: number;
+  retryAfterMs?: number;
+
+  constructor(message: string, status?: number, retryAfterMs?: number) {
+    super(message);
+    this.name = "OpenRouterError";
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function parseRetryAfterMs(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (!Number.isNaN(seconds) && seconds >= 0) {
+    return Math.ceil(seconds * 1000);
+  }
+  const dateMs = Date.parse(header);
+  if (!Number.isNaN(dateMs)) {
+    return Math.max(0, dateMs - Date.now());
+  }
+  return undefined;
+}
+
+export interface GenerateTextOptions {
+  maxTokens?: number;
+}
+
 /**
  * Sends a prompt to OpenRouter and returns the raw text response.
  */
-export async function generateText(prompt: string): Promise<string> {
+export async function generateText(
+  prompt: string,
+  options?: GenerateTextOptions,
+): Promise<string> {
   const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
     method: "POST",
     headers: {
@@ -34,21 +66,30 @@ export async function generateText(prompt: string): Promise<string> {
       model: OPENROUTER_MODEL,
       messages: [{ role: "user", content: prompt }],
       ...OPENROUTER_GENERATION_CONFIG,
+      ...(options?.maxTokens !== undefined
+        ? { max_tokens: options.maxTokens }
+        : {}),
     }),
   });
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");
-    throw new Error(
+    const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
+    throw new OpenRouterError(
       `OpenRouter API request failed (${response.status} ${response.statusText})${errorBody ? `: ${errorBody}` : ""}`,
+      response.status,
+      retryAfterMs,
     );
   }
 
   const data = (await response.json()) as OpenRouterResponse;
 
   if (data.error) {
-    throw new Error(
+    const status =
+      typeof data.error.code === "number" ? data.error.code : undefined;
+    throw new OpenRouterError(
       `OpenRouter API error: ${data.error.message ?? JSON.stringify(data.error)}`,
+      status,
     );
   }
 

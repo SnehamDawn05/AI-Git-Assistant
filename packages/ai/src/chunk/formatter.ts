@@ -1,3 +1,4 @@
+import { MAX_FILE_CONTENT_CHARS } from "./constants.js";
 import type { ChunkResult, RepositoryChunk } from "./types";
 
 /**
@@ -12,7 +13,7 @@ export function formatChunk(chunk: RepositoryChunk): string {
 Language: ${file.language}
 
 \`\`\`${file.language}
-${file.content.slice(0, 12000)}
+${file.content.slice(0, MAX_FILE_CONTENT_CHARS)}
 \`\`\`
 `,
     )

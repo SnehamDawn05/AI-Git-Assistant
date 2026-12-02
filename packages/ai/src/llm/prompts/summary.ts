@@ -4,8 +4,11 @@ import { formatChunkResult, type ChunkResult } from "../../chunk/index.js";
 
 export function buildSummaryPrompt(
   repository: RepositoryContext,
-  chunkResult: ChunkResult,
+  context: ChunkResult | string,
 ): string {
+  const formattedContext =
+    typeof context === "string" ? context : formatChunkResult(context);
+
   return `
 Repository Name:
 ${repository.repositoryName}
@@ -15,11 +18,15 @@ ${repository.totalFiles}
 
 Repository Context:
 
-${formatChunkResult(chunkResult)}
+${formattedContext}
 
 Generate a comprehensive repository summary.
 
-Return ONLY valid JSON where every array contains plain strings (and each "modules" entry uses "moduleName: description").
+Rules for "modules":
+- List each main module/package/directory in the repository.
+- Every entry in "modules" MUST be formatted as "moduleName: short and concise explanation" (1-2 sentences describing what the module does and its role).
+
+Return ONLY valid JSON where every array contains plain strings (and each "modules" entry uses "moduleName: short and concise explanation").
 
 Example:
 
@@ -27,7 +34,7 @@ Example:
   "overview": "...",
   "architecture": "...",
   "techStack": ["TypeScript", "Next.js"],
-  "modules": ["apps/web: Next.js frontend application"],
+  "modules": ["apps/web: Next.js frontend handling authentication, dashboard UI, and analysis views."],
   "strengths": ["..."],
   "improvements": ["..."]
 }

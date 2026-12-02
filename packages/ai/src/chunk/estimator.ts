@@ -1,6 +1,6 @@
 import { RepositoryFile } from "@repo/github";
 
-import { CHARACTERS_PER_TOKEN } from "./constants.js";
+import { CHARACTERS_PER_TOKEN, MAX_FILE_CONTENT_CHARS } from "./constants.js";
 
 /**
  * Estimate the number of tokens for a string.
@@ -10,10 +10,12 @@ export function estimateTokens(text: string): number {
 }
 
 /**
- * Estimate the number of tokens for a repository file.
+ * Estimate the number of tokens for a repository file,
+ * matching the truncation limit applied by the formatter.
  */
 export function estimateFileTokens(file: RepositoryFile): number {
-  return estimateTokens(file.content);
+  const effectiveLength = Math.min(file.content.length, MAX_FILE_CONTENT_CHARS);
+  return Math.ceil(effectiveLength / CHARACTERS_PER_TOKEN);
 }
 
 /**

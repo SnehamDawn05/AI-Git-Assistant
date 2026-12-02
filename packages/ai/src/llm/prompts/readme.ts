@@ -4,15 +4,18 @@ import { formatChunkResult, type ChunkResult } from "../../chunk/index.js";
 
 export function buildReadmePrompt(
   repository: RepositoryContext,
-  chunkResult: ChunkResult,
+  context: ChunkResult | string,
 ): string {
+  const formattedContext =
+    typeof context === "string" ? context : formatChunkResult(context);
+
   return `
 Repository Name:
 ${repository.repositoryName}
 
 Repository Context:
 
-${formatChunkResult(chunkResult)}
+${formattedContext}
 
 Generate a professional README.md for this repository.
 

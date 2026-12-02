@@ -36,7 +36,17 @@ export function getOpenRouterApiKey(): string {
 }
 
 /**
- * Maximum repository context we allow
- * before refusing analysis.
+ * Token threshold below which the entire repository is sent in a single LLM request.
+ * Above this threshold, the hybrid Map-Reduce pipeline is used.
  */
-export const MAX_CONTEXT_TOKENS = 900000;
+export const SINGLE_PASS_TOKEN_THRESHOLD = 25000;
+
+/**
+ * Maximum concurrent chunk summarization requests during the Map phase.
+ */
+export const MAP_CONCURRENCY = 2;
+
+/**
+ * Delay in milliseconds between Map requests to avoid free-tier rate limits.
+ */
+export const MAP_REQUEST_DELAY_MS = 500;

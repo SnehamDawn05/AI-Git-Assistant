@@ -3,7 +3,10 @@ import type { PRContext, RepositoryContext } from "@repo/github";
 import { chunkRepository } from "../chunk/index.js";
 
 import { generateText } from "./client.js";
-import { prepareRepositoryContext } from "./mapreduce.js";
+import {
+  prepareRepositoryContext,
+  type ProgressCallback,
+} from "./mapreduce.js";
 import {
   parseReadmeResult,
   parseReviewResult,
@@ -23,8 +26,10 @@ import type { ReadmeResult, ReviewResult, SummaryResult } from "./types";
  */
 export async function generateSummary(
   repository: RepositoryContext,
+  onProgress?: ProgressCallback,
 ): Promise<SummaryResult> {
   console.log("🧠 Chunking repository...");
+  await onProgress?.({ stage: "Chunking repository...", percent: 32 });
 
   const chunkResult = chunkRepository(repository);
 
@@ -36,6 +41,7 @@ export async function generateSummary(
     repository,
     chunkResult,
     "summary",
+    onProgress,
   );
 
   const prompt = `
@@ -45,12 +51,13 @@ ${buildSummaryPrompt(repository, context)}
 `;
 
   console.log("🤖 Sending final summary request to LLM...");
+  await onProgress?.({ stage: "Synthesizing final summary...", percent: 88 });
 
-  const response = await withRetry(() => generateText(prompt));
-
-  console.log("✅ LLM response received");
-
-  return parseSummaryResult(response);
+  return withRetry(async () => {
+    const response = await generateText(prompt);
+    console.log("✅ LLM response received");
+    return parseSummaryResult(response);
+  });
 }
 
 /**
@@ -58,8 +65,10 @@ ${buildSummaryPrompt(repository, context)}
  */
 export async function generateReadme(
   repository: RepositoryContext,
+  onProgress?: ProgressCallback,
 ): Promise<ReadmeResult> {
   console.log("🧠 Chunking repository...");
+  await onProgress?.({ stage: "Chunking repository...", percent: 32 });
 
   const chunkResult = chunkRepository(repository);
 
@@ -71,6 +80,7 @@ export async function generateReadme(
     repository,
     chunkResult,
     "readme",
+    onProgress,
   );
 
   const prompt = `
@@ -80,12 +90,13 @@ ${buildReadmePrompt(repository, context)}
 `;
 
   console.log("🤖 Sending final README request to LLM...");
+  await onProgress?.({ stage: "Generating final README...", percent: 88 });
 
-  const response = await withRetry(() => generateText(prompt));
-
-  console.log("✅ LLM response received");
-
-  return parseReadmeResult(response);
+  return withRetry(async () => {
+    const response = await generateText(prompt);
+    console.log("✅ LLM response received");
+    return parseReadmeResult(response);
+  });
 }
 
 /**
@@ -94,8 +105,10 @@ ${buildReadmePrompt(repository, context)}
 export async function reviewPullRequest(
   repository: RepositoryContext,
   pr: PRContext,
+  onProgress?: ProgressCallback,
 ): Promise<ReviewResult> {
   console.log("🧠 Chunking repository...");
+  await onProgress?.({ stage: "Chunking repository...", percent: 32 });
 
   const chunkResult = chunkRepository(repository);
 
@@ -107,6 +120,7 @@ export async function reviewPullRequest(
     repository,
     chunkResult,
     "review",
+    onProgress,
   );
 
   const prompt = `
@@ -116,10 +130,14 @@ ${buildReviewPrompt(repository, pr, context)}
 `;
 
   console.log("🤖 Sending final PR review request to LLM...");
+  await onProgress?.({
+    stage: "Finalizing pull request review...",
+    percent: 88,
+  });
 
-  const response = await withRetry(() => generateText(prompt));
-
-  console.log("✅ LLM response received");
-
-  return parseReviewResult(response);
+  return withRetry(async () => {
+    const response = await generateText(prompt);
+    console.log("✅ LLM response received");
+    return parseReviewResult(response);
+  });
 }

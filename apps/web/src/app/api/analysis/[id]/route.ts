@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getUserAnalysis } from "@repo/db";
+import { getAnalysisProgress } from "@repo/queue/server";
 
 import { auth } from "@/lib/auth";
 
@@ -47,9 +48,12 @@ export async function GET(
       );
     }
 
+    const progress = await getAnalysisProgress(id).catch(() => null);
+
     return NextResponse.json({
       success: true,
       analysis,
+      progress,
     });
   } catch (error) {
     console.error(error);

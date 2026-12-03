@@ -19,6 +19,13 @@ import { isDailyQuotaError, withRetry } from "./retry.js";
 
 export type AnalysisMode = "summary" | "readme" | "review";
 
+export interface ProgressEvent {
+  stage: string;
+  percent: number;
+}
+
+export type ProgressCallback = (event: ProgressEvent) => void | Promise<void>;
+
 function buildFileTree(repository: RepositoryContext, limit = 400): string {
   const paths = repository.files.map((f) => f.path);
   const shown = paths.slice(0, limit).join("\n");
@@ -82,6 +89,7 @@ async function mapChunks(
   repository: RepositoryContext,
   chunkResult: ChunkResult,
   mode: AnalysisMode,
+  onProgress?: ProgressCallback,
 ): Promise<string[]> {
   const fileTree = buildFileTree(repository);
   const chunks = [...chunkResult.chunks].sort((a, b) => a.id - b.id);
@@ -90,6 +98,11 @@ async function mapChunks(
   let completedCount = 0;
   let abortedError: unknown;
   let lastError: unknown;
+
+  await onProgress?.({
+    stage: `Analyzing 0 of ${chunks.length} chunks...`,
+    percent: 35,
+  });
 
   const worker = async () => {
     while (nextIndex < chunks.length && !abortedError) {
@@ -112,6 +125,11 @@ async function mapChunks(
         console.log(
           `🧩 Chunk ${chunk.id}/${chunks.length} completed (${completedCount}/${chunks.length})`,
         );
+        const percent = 35 + Math.round((completedCount / chunks.length) * 45);
+        await onProgress?.({
+          stage: `Analyzing chunk ${completedCount} of ${chunks.length}...`,
+          percent,
+        });
       } catch (error) {
         lastError = error;
         if (isDailyQuotaError(error)) {
@@ -219,10 +237,15 @@ export async function prepareRepositoryContext(
   repository: RepositoryContext,
   chunkResult: ChunkResult,
   mode: AnalysisMode,
+  onProgress?: ProgressCallback,
 ): Promise<string> {
   if (
     chunkResult.metadata.totalEstimatedTokens <= SINGLE_PASS_TOKEN_THRESHOLD
   ) {
+    await onProgress?.({
+      stage: "Analyzing codebase...",
+      percent: 55,
+    });
     return formatChunkResult(chunkResult);
   }
 
@@ -230,7 +253,13 @@ export async function prepareRepositoryContext(
     `🗺️ Large repo (${chunkResult.metadata.totalEstimatedTokens} tokens > ${SINGLE_PASS_TOKEN_THRESHOLD}). Running Map-Reduce across ${chunkResult.metadata.totalChunks} chunks...`,
   );
 
-  const chunkNotes = await mapChunks(repository, chunkResult, mode);
+  const chunkNotes = await mapChunks(repository, chunkResult, mode, onProgress);
+
+  await onProgress?.({
+    stage: "Condensing chunk analyses...",
+    percent: 82,
+  });
+
   const reducedNotes = await hierarchicalReduce(
     repository.repositoryName,
     chunkNotes,

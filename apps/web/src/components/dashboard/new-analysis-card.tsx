@@ -3,13 +3,15 @@ import { AnalysisForm } from "./analysis-form";
 
 export function NewAnalysisCard() {
   return (
-    <div className="glass-card gradient-border p-6 md:p-8">
+    <div className="rounded-xl border border-border bg-card p-6 md:p-7">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/30">
-          <Bot className="h-5 w-5 text-white" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary">
+          <Bot className="h-4 w-4 text-foreground" />
         </div>
         <div>
-          <h2 className="text-lg font-bold text-foreground">New Analysis</h2>
+          <h2 className="text-base font-semibold text-foreground">
+            New Analysis
+          </h2>
           <p className="text-xs text-muted-foreground">
             Choose a type and paste a GitHub URL
           </p>

@@ -50,48 +50,38 @@
 }
 
 :root {
-  --background: oklch(0.09 0.02 264);
-  --foreground: oklch(0.95 0.01 264);
-  --card: oklch(0.12 0.025 264);
-  --card-foreground: oklch(0.95 0.01 264);
-  --popover: oklch(0.12 0.025 264);
-  --popover-foreground: oklch(0.95 0.01 264);
-  --primary: oklch(0.6 0.2 264);
-  --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.16 0.02 264);
-  --secondary-foreground: oklch(0.85 0.01 264);
-  --muted: oklch(0.15 0.02 264);
-  --muted-foreground: oklch(0.55 0.02 264);
-  --accent: oklch(0.18 0.04 264);
-  --accent-foreground: oklch(0.85 0.01 264);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.22 0.03 264);
-  --input: oklch(0.16 0.025 264);
-  --ring: oklch(0.6 0.2 264);
-  --chart-1: oklch(0.6 0.2 264);
-  --chart-2: oklch(0.55 0.18 200);
-  --chart-3: oklch(0.65 0.15 160);
-  --chart-4: oklch(0.7 0.15 100);
-  --chart-5: oklch(0.65 0.2 30);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.11 0.022 264);
-  --sidebar-foreground: oklch(0.85 0.01 264);
-  --sidebar-primary: oklch(0.6 0.2 264);
-  --sidebar-primary-foreground: oklch(0.98 0 0);
-  --sidebar-accent: oklch(0.16 0.03 264);
-  --sidebar-accent-foreground: oklch(0.85 0.01 264);
-  --sidebar-border: oklch(0.22 0.03 264);
-  --sidebar-ring: oklch(0.6 0.2 264);
-
-  /* Custom brand tokens */
-  --brand-primary: #6366f1;
-  --brand-secondary: #818cf8;
-  --brand-cyan: #22d3ee;
-  --brand-violet: #8b5cf6;
-  --glow-primary: 0 0 40px rgba(99, 102, 241, 0.25);
-  --glow-cyan: 0 0 30px rgba(34, 211, 238, 0.2);
-  --glass-bg: rgba(255, 255, 255, 0.04);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --card: #111113;
+  --card-foreground: #f4f4f5;
+  --popover: #111113;
+  --popover-foreground: #f4f4f5;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --secondary: #18181b;
+  --secondary-foreground: #e4e4e7;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ef4444;
+  --border: #27272a;
+  --input: #18181b;
+  --ring: #52525b;
+  --chart-1: #6366f1;
+  --chart-2: #06b6d4;
+  --chart-3: #10b981;
+  --chart-4: #eab308;
+  --chart-5: #f97316;
+  --radius: 0.625rem;
+  --sidebar: #0c0c0e;
+  --sidebar-foreground: #e4e4e7;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #09090b;
+  --sidebar-accent: #18181b;
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-border: #27272a;
+  --sidebar-ring: #52525b;
 }
 
 /* Force dark mode globally */
@@ -113,108 +103,71 @@ html {
   }
 }
 
-/* ─── Glassmorphism utilities ──────────────────────────────── */
+/* ─── Surface utilities ────────────────────────────────────── */
 .glass {
-  background: var(--glass-bg);
+  background: rgba(17, 17, 19, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border);
+  border: 1px solid #27272a;
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 1rem;
+  background: #111113;
+  border: 1px solid #27272a;
+  border-radius: 0.75rem;
+  transition: border-color 0.2s ease;
 }
 
 .glass-card:hover {
-  border-color: rgba(99, 102, 241, 0.35);
-  box-shadow: 0 0 30px rgba(99, 102, 241, 0.12);
-  transition: all 0.3s ease;
+  border-color: #3f3f46;
 }
 
-/* ─── Gradient text ────────────────────────────────────────── */
+/* ─── Typography accents ───────────────────────────────────── */
 .gradient-text {
-  background: linear-gradient(135deg, #6366f1 0%, #818cf8 40%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: #fafafa;
 }
 
 .gradient-text-subtle {
-  background: linear-gradient(135deg, #a5b4fc 0%, #c4b5fd 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: #a1a1aa;
 }
 
-/* ─── Glow buttons ─────────────────────────────────────────── */
+/* ─── Primary action button ────────────────────────────────── */
 .btn-glow {
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  box-shadow: 0 0 20px rgba(99, 102, 241, 0.4), 0 4px 15px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
+  background: #fafafa;
+  color: #09090b !important;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .btn-glow:hover {
-  box-shadow: 0 0 35px rgba(99, 102, 241, 0.6), 0 4px 20px rgba(0, 0, 0, 0.4);
-  transform: translateY(-1px);
+  background: #e4e4e7;
 }
 
-/* ─── Gradient borders ─────────────────────────────────────── */
+/* ─── Clean hairline borders (no neon gradient) ────────────── */
 .gradient-border {
   position: relative;
-  background-clip: padding-box;
 }
 
-.gradient-border::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.5), rgba(34, 211, 238, 0.3));
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-/* ─── Animated grid background ─────────────────────────────── */
+/* ─── Subtle background patterns ───────────────────────────── */
 .grid-bg {
   background-image:
-    linear-gradient(rgba(99, 102, 241, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99, 102, 241, 0.05) 1px, transparent 1px);
-  background-size: 60px 60px;
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
-/* ─── Dot pattern background ───────────────────────────────── */
 .dot-pattern {
-  background-image: radial-gradient(circle, rgba(99, 102, 241, 0.15) 1px, transparent 1px);
-  background-size: 30px 30px;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-/* ─── Glow orbs ────────────────────────────────────────────── */
 .orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
-  opacity: 0.4;
+  display: none;
 }
 
-.orb-primary {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.6), transparent 70%);
-}
-
-.orb-cyan {
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.5), transparent 70%);
-}
-
+.orb-primary,
+.orb-cyan,
 .orb-violet {
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.5), transparent 70%);
+  display: none;
 }
 
 /* ─── Animations ───────────────────────────────────────────── */

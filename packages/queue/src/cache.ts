@@ -100,3 +100,49 @@ export async function deleteCache(
 
   console.log(`[Cache] DELETED ${key}`);
 }
+
+export interface AnalysisProgressState {
+  percent: number;
+  stage: string;
+  phase: string;
+  errorMessage?: string;
+  updatedAt: number;
+}
+
+const PROGRESS_TTL = 60 * 60 * 24; // 24 hours
+
+function getProgressKey(analysisId: string): string {
+  return `analysis:progress:${analysisId}`;
+}
+
+export async function setAnalysisProgress(
+  analysisId: string,
+  state: Omit<AnalysisProgressState, "updatedAt">,
+): Promise<void> {
+  const redis = getRedis();
+  const payload: AnalysisProgressState = {
+    ...state,
+    percent: Math.max(0, Math.min(100, Math.round(state.percent))),
+    updatedAt: Date.now(),
+  };
+
+  await redis.set(
+    getProgressKey(analysisId),
+    JSON.stringify(payload),
+    "EX",
+    PROGRESS_TTL,
+  );
+}
+
+export async function getAnalysisProgress(
+  analysisId: string,
+): Promise<AnalysisProgressState | null> {
+  const redis = getRedis();
+  const raw = await redis.get(getProgressKey(analysisId));
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AnalysisProgressState;
+  } catch {
+    return null;
+  }
+}

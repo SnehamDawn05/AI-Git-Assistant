@@ -1,6 +1,12 @@
 import "./env.js";
 
-import { generateReadme, generateSummary, reviewPullRequest } from "@repo/ai";
+import {
+  OpenRouterError,
+  generateReadme,
+  generateSummary,
+  isDailyQuotaError,
+  reviewPullRequest,
+} from "@repo/ai";
 
 import {
   AnalysisStatus,
@@ -28,8 +34,60 @@ import {
   type AnalysisJobData,
   type CacheKeyOptions,
   getCache,
+  setAnalysisProgress,
   setCache,
 } from "@repo/queue/server";
+
+type WorkerPhase =
+  | "INIT"
+  | "CACHE_CHECK"
+  | "CLONE"
+  | "CONTEXT_LOAD"
+  | "PR_CONTEXT_LOAD"
+  | "AI_ANALYSIS"
+  | "SAVE_RESULT"
+  | "COMPLETED";
+
+function toUserFriendlyErrorMessage(
+  error: unknown,
+  phase: WorkerPhase,
+): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+
+  if (isDailyQuotaError(error)) {
+    return "The AI provider's daily free-tier request limit has been reached. Please try again after the daily reset or add credits to your OpenRouter account.";
+  }
+
+  if (
+    (error instanceof OpenRouterError && error.status === 429) ||
+    lower.includes("rate limit")
+  ) {
+    return "The AI service is currently rate-limited. Please wait a moment and try again.";
+  }
+
+  if (lower.includes("openrouter_api_key")) {
+    return "The AI service API key is not configured on the server.";
+  }
+
+  if (
+    phase === "CLONE" ||
+    lower.includes("not found") ||
+    lower.includes("repository")
+  ) {
+    return "Could not access or clone this repository. Please verify the URL is correct and the repository is public.";
+  }
+
+  if (phase === "PR_CONTEXT_LOAD") {
+    return "Could not load the pull request details from GitHub. Please verify the PR URL and try again.";
+  }
+
+  if (error instanceof SyntaxError || lower.includes("json")) {
+    return "The AI returned an unexpected response format. Please retry the analysis.";
+  }
+
+  return "Something went wrong while processing this repository. Please try again.";
+}
 
 const worker = new Worker<AnalysisJobData>(
   ANALYSIS_QUEUE_NAME,
@@ -54,6 +112,19 @@ const worker = new Worker<AnalysisJobData>(
     let repositoryPath: string | undefined;
     let prContext: PRContext | undefined;
     const cacheOptions: CacheKeyOptions = {};
+    let currentPhase: WorkerPhase = "INIT";
+
+    const reportProgress = async (
+      percent: number,
+      stage: string,
+      phase: WorkerPhase = currentPhase,
+    ) => {
+      await setAnalysisProgress(job.data.analysisId, {
+        percent,
+        stage,
+        phase,
+      }).catch(() => {});
+    };
 
     try {
       // --------------------------------------------------
@@ -64,6 +135,7 @@ const worker = new Worker<AnalysisJobData>(
         job.data.analysisId,
         AnalysisStatus.PROCESSING,
       );
+      await reportProgress(5, "Starting analysis...", "INIT");
 
       // --------------------------------------------------
       // Determine Repository URL & Cache Options
@@ -103,6 +175,8 @@ const worker = new Worker<AnalysisJobData>(
       // Check Redis Cache
       // --------------------------------------------------
 
+      currentPhase = "CACHE_CHECK";
+      await reportProgress(10, "Checking cache...", "CACHE_CHECK");
       console.log();
       console.log("⚡ Checking Redis cache...");
 
@@ -116,12 +190,16 @@ const worker = new Worker<AnalysisJobData>(
       if (cachedResult) {
         console.log("✅ Cache hit");
 
+        currentPhase = "SAVE_RESULT";
+        await reportProgress(95, "Loading cached results...", "SAVE_RESULT");
         await saveAnalysisResult(job.data.analysisId, cachedResult);
 
+        currentPhase = "COMPLETED";
         await updateAnalysisStatus(
           job.data.analysisId,
           AnalysisStatus.COMPLETED,
         );
+        await reportProgress(100, "Analysis complete", "COMPLETED");
 
         console.log("💾 Cached result saved to database");
 
@@ -140,6 +218,8 @@ const worker = new Worker<AnalysisJobData>(
       // Clone Repository
       // --------------------------------------------------
 
+      currentPhase = "CLONE";
+      await reportProgress(15, "Cloning repository...", "CLONE");
       console.log();
       console.log("📥 Cloning repository...");
 
@@ -157,6 +237,8 @@ const worker = new Worker<AnalysisJobData>(
       // Repository Context
       // --------------------------------------------------
 
+      currentPhase = "CONTEXT_LOAD";
+      await reportProgress(25, "Scanning repository files...", "CONTEXT_LOAD");
       console.log();
       console.log("📦 Building repository context...");
 
@@ -195,6 +277,12 @@ const worker = new Worker<AnalysisJobData>(
       // --------------------------------------------------
 
       if (job.data.type === JobType.REVIEW && job.data.pullRequestUrl) {
+        currentPhase = "PR_CONTEXT_LOAD";
+        await reportProgress(
+          30,
+          "Loading pull request diff...",
+          "PR_CONTEXT_LOAD",
+        );
         console.log();
         console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         console.log("🔀 Pull Request Context");
@@ -226,12 +314,28 @@ const worker = new Worker<AnalysisJobData>(
       console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
       console.log();
 
+      currentPhase = "AI_ANALYSIS";
+      const onAiProgress = async ({
+        stage,
+        percent,
+      }: {
+        stage: string;
+        percent: number;
+      }) => {
+        await reportProgress(percent, stage, "AI_ANALYSIS");
+      };
+
       switch (job.data.type) {
         case JobType.SUMMARY: {
           console.log("📝 Generating repository summary...");
 
-          const summary = await generateSummary(repositoryContext);
+          const summary = await generateSummary(
+            repositoryContext,
+            onAiProgress,
+          );
 
+          currentPhase = "SAVE_RESULT";
+          await reportProgress(95, "Saving summary...", "SAVE_RESULT");
           await saveAnalysisResult(job.data.analysisId, summary);
 
           await setCache(
@@ -253,8 +357,10 @@ const worker = new Worker<AnalysisJobData>(
         case JobType.README: {
           console.log("📘 Generating README...");
 
-          const readme = await generateReadme(repositoryContext);
+          const readme = await generateReadme(repositoryContext, onAiProgress);
 
+          currentPhase = "SAVE_RESULT";
+          await reportProgress(95, "Saving README...", "SAVE_RESULT");
           await saveAnalysisResult(job.data.analysisId, {
             markdown: readme.markdown,
           });
@@ -288,8 +394,18 @@ const worker = new Worker<AnalysisJobData>(
 
           console.log("🔍 Reviewing Pull Request...");
 
-          const review = await reviewPullRequest(repositoryContext, prContext);
+          const review = await reviewPullRequest(
+            repositoryContext,
+            prContext,
+            onAiProgress,
+          );
 
+          currentPhase = "SAVE_RESULT";
+          await reportProgress(
+            95,
+            "Saving pull request review...",
+            "SAVE_RESULT",
+          );
           await saveAnalysisResult(job.data.analysisId, review);
 
           await setCache(
@@ -316,7 +432,9 @@ const worker = new Worker<AnalysisJobData>(
       // Mark Analysis Completed
       // --------------------------------------------------
 
+      currentPhase = "COMPLETED";
       await updateAnalysisStatus(job.data.analysisId, AnalysisStatus.COMPLETED);
+      await reportProgress(100, "Analysis complete", "COMPLETED");
 
       console.log();
       console.log("✅ Analysis marked as COMPLETED");
@@ -340,14 +458,45 @@ const worker = new Worker<AnalysisJobData>(
       console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
       console.log();
     } catch (error) {
+      const userErrorMessage = toUserFriendlyErrorMessage(error, currentPhase);
+
+      await setAnalysisProgress(job.data.analysisId, {
+        percent: 0,
+        stage: "Failed",
+        phase: currentPhase,
+        errorMessage: userErrorMessage,
+      }).catch(() => {});
+
       await updateAnalysisStatus(
         job.data.analysisId,
         AnalysisStatus.FAILED,
       ).catch(() => {});
 
       console.error();
-      console.error("❌ Analysis failed");
-      console.error(error);
+      console.error("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+      console.error("❌ ANALYSIS JOB FAILED (DEV DIAGNOSTICS)");
+      console.error("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+      console.error(`🆔 Job ID:        ${job.id}`);
+      console.error(`🔎 Analysis ID:   ${job.data.analysisId}`);
+      console.error(`📌 Type:          ${job.data.type}`);
+      console.error(
+        `📂 Target:        ${job.data.pullRequestUrl ?? job.data.repositoryUrl}`,
+      );
+      console.error(`📍 Failed Phase:  ${currentPhase}`);
+      console.error(
+        `🏷️ Error Name:    ${error instanceof Error ? error.name : typeof error}`,
+      );
+      if (error instanceof OpenRouterError && error.status !== undefined) {
+        console.error(`🌐 HTTP Status:   ${error.status}`);
+      }
+      console.error(
+        `💬 Error Message: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      if (error instanceof Error && error.stack) {
+        console.error("📚 Stack Trace:");
+        console.error(error.stack);
+      }
+      console.error("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
       if (repositoryPath) {
         console.log();

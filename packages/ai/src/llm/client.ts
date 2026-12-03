@@ -93,5 +93,11 @@ export async function generateText(
     );
   }
 
-  return data.choices?.[0]?.message?.content ?? "";
+  const content = data.choices?.[0]?.message?.content?.trim() ?? "";
+
+  if (!content) {
+    throw new OpenRouterError("OpenRouter returned an empty response.");
+  }
+
+  return content;
 }

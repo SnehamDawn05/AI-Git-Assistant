@@ -12,14 +12,14 @@ export function AuthCard({ title, description, children }: AuthCardProps) {
   return (
     <div className="mx-auto w-full max-w-md">
       {/* Brand header */}
-      <div className="mb-8 flex flex-col items-center gap-3 text-center">
+      <div className="mb-7 flex flex-col items-center gap-3 text-center">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-xl shadow-indigo-500/30">
-            <Bot className="h-6 w-6 text-white" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-secondary">
+            <Bot className="h-5 w-5 text-foreground" />
           </div>
         </Link>
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
             {title}
           </h1>
           {description && (
@@ -29,13 +29,21 @@ export function AuthCard({ title, description, children }: AuthCardProps) {
       </div>
 
       {/* Card */}
-      <div className="glass-card gradient-border p-8">{children}</div>
+      <div className="rounded-xl border border-border bg-card p-7">
+        {children}
+      </div>
 
       {/* Footer */}
       <p className="mt-6 text-center text-xs text-muted-foreground">
         By continuing, you agree to our{" "}
-        <span className="text-indigo-400">Terms of Service</span> and{" "}
-        <span className="text-indigo-400">Privacy Policy</span>.
+        <span className="text-foreground underline underline-offset-4">
+          Terms of Service
+        </span>{" "}
+        and{" "}
+        <span className="text-foreground underline underline-offset-4">
+          Privacy Policy
+        </span>
+        .
       </p>
     </div>
   );

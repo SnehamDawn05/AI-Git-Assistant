@@ -16,6 +16,7 @@ import {
 } from "./config.js";
 import { buildSystemPrompt } from "./prompts/index.js";
 import { isDailyQuotaError, withRetry } from "./retry.js";
+import { selectRepositoryContext } from "./selective.js";
 
 export type AnalysisMode = "summary" | "readme" | "review";
 
@@ -231,13 +232,16 @@ async function hierarchicalReduce(
 
 /**
  * Prepares repository context for the final prompt.
- * Uses single-pass formatting for small/medium repos and Map-Reduce for large repos.
+ * - Small/medium repos (<= 25k tokens): single-pass full context.
+ * - Large repos (> 25k tokens): Selective Context (~20k token budget) in 1 call,
+ *   falling back to Map-Reduce only if the selected core files still exceed 25k tokens.
  */
 export async function prepareRepositoryContext(
   repository: RepositoryContext,
   chunkResult: ChunkResult,
   mode: AnalysisMode,
   onProgress?: ProgressCallback,
+  priorityPaths: string[] = [],
 ): Promise<string> {
   if (
     chunkResult.metadata.totalEstimatedTokens <= SINGLE_PASS_TOKEN_THRESHOLD
@@ -247,6 +251,27 @@ export async function prepareRepositoryContext(
       percent: 55,
     });
     return formatChunkResult(chunkResult);
+  }
+
+  const fileTree = buildFileTree(repository);
+  const selective = selectRepositoryContext(
+    repository,
+    fileTree,
+    priorityPaths,
+  );
+
+  if (
+    selective.selectedFileCount > 0 &&
+    selective.estimatedTokens <= SINGLE_PASS_TOKEN_THRESHOLD
+  ) {
+    console.log(
+      `🎯 Selective Context: ${selective.selectedFileCount}/${repository.files.length} key files (${selective.estimatedTokens} tokens) — running in 1 request`,
+    );
+    await onProgress?.({
+      stage: `Analyzing ${selective.selectedFileCount} key files...`,
+      percent: 55,
+    });
+    return selective.formattedContext;
   }
 
   console.log(
@@ -265,6 +290,5 @@ export async function prepareRepositoryContext(
     chunkNotes,
   );
 
-  const fileTree = buildFileTree(repository);
   return `Full Repository File List:\n${fileTree}\n\nCondensed Chunk Analyses:\n${reducedNotes}`;
 }

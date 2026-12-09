@@ -121,6 +121,7 @@ export async function reviewPullRequest(
     chunkResult,
     "review",
     onProgress,
+    pr.files.map((file) => file.path),
   );
 
   const prompt = `

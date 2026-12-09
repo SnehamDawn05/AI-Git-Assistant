@@ -17,7 +17,7 @@ const IGNORED_LOCKFILES = new Set([
   "bun.lock",
 ]);
 
-function shouldSkipChunkFile(filePath: string): boolean {
+export function shouldSkipChunkFile(filePath: string): boolean {
   const normalized = filePath.replaceAll("\\", "/").toLowerCase();
   const fileName = normalized.split("/").pop() ?? normalized;
 

@@ -37,9 +37,14 @@ export function getOpenRouterApiKey(): string {
 
 /**
  * Token threshold below which the entire repository is sent in a single LLM request.
- * Above this threshold, the hybrid Map-Reduce pipeline is used.
+ * Above this threshold, Selective Context (with Map-Reduce fallback) is used.
  */
 export const SINGLE_PASS_TOKEN_THRESHOLD = 25000;
+
+/**
+ * Target token budget for Selective Context file content (excluding fileTree/prompt).
+ */
+export const SELECTIVE_CONTEXT_TOKEN_BUDGET = 20000;
 
 /**
  * Maximum concurrent chunk summarization requests during the Map phase.

@@ -258,6 +258,8 @@ export async function prepareRepositoryContext(
     repository,
     fileTree,
     priorityPaths,
+    undefined,
+    mode,
   );
 
   if (

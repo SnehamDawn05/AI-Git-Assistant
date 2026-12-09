@@ -21,6 +21,8 @@ export interface SummaryResult {
 
   architecture: string;
 
+  flowchart?: string;
+
   techStack: string[];
 
   modules: string[];

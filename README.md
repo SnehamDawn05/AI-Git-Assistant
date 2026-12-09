@@ -6,8 +6,8 @@ AI Git Assistant is a powerful, AI-driven platform designed to streamline reposi
 
 ## Features
 
-- **Automated Repository Summaries:** Get architectural overviews, tech stack analysis, concise per-module explanations, strengths, and suggested improvements for any GitHub repository.
-- **Intelligent README Generation:** Automatically generate professional, comprehensive README files based on repository structure and content.
+- **Automated Repository Summaries:** Get architectural overviews, interactive Mermaid architecture flowcharts, tech stack analysis, concise per-module explanations, strengths, and suggested improvements for any GitHub repository.
+- **Intelligent README Generation:** Automatically generate professional, comprehensive README files complete with an embedded Mermaid architecture flowchart (and a **Markdown / Flowchart** preview toggle in the UI).
 - **Pull Request Reviews:** Receive automated, senior-engineer-level feedback on pull requests, focusing on bugs, security, performance, and best practices with full diff + surrounding file context.
 - **Smart Context & Map-Reduce Scaling:** Processes small/medium repos in a single pass, large repos via **Selective Context** (prioritizing PR-changed files, configs, entrypoints, and module representatives), and massive repos via **Map-Reduce** with rate-limit-aware retries.
 - **Live Progress & Diagnostics:** Tracks real-time progress percentage and stages in the UI, with clear failure messages for users and phase-level diagnostics in worker logs.
@@ -22,7 +22,7 @@ AI Git Assistant is a powerful, AI-driven platform designed to streamline reposi
 - **Authentication:** Better Auth
 - **AI Engine:** OpenRouter (free tier via `openrouter/free`)
 - **Task Queue:** BullMQ & Redis
-- **Styling:** Tailwind CSS & Shadcn UI
+- **Styling & Diagrams:** Tailwind CSS, Shadcn UI & Mermaid
 - **Monorepo Management:** Turborepo & pnpm
 
 ## Folder Structure
@@ -37,9 +37,12 @@ AI Git Assistant is a powerful, AI-driven platform designed to streamline reposi
 2. **Cache & Clone:** The worker marks the job `PROCESSING`, checks Redis cache by commit/PR SHA, and on a miss shallow-clones the repo and loads up to 500 prioritized files (plus PR diffs for `REVIEW`).
 3. **Context Strategy (`@repo/ai`):**
    - `<= 25,000` estimated tokens → **Single-Pass** over all filtered source files.
-   - `> 25,000` tokens → **Selective Context** (`fileTree` + up to `20,000` tokens of PR-changed files, configs, entrypoints, and round-robin module representatives) in 1 LLM call.
+   - `> 25,000` tokens → **Selective Context** (`fileTree` + up to `20,000` tokens in 1 LLM call) using mode-aware tier budgeting:
+     - `REVIEW`: PR-changed files (forced) → PR directory siblings → configs → entrypoints → round-robin module representatives.
+     - `README`: configs → entrypoints → round-robin module representatives.
+     - `SUMMARY`: root `README.md` (forced) + configs (up to 15%) → entrypoints (up to 25%) → round-robin module representatives (remaining budget).
    - If selected core/PR files still exceed `25,000` tokens → **Map-Reduce** fallback (`18,000`-token chunks + hierarchical reduction).
-4. **Live Updates & Results:** Progress (`percent` + `stage`) is synced to Redis and polled by the UI; completed results are saved to PostgreSQL, cached in Redis, and rendered in `SummaryView`, `ReadmeView`, or `ReviewView`.
+4. **Live Updates & Results:** Progress (`percent` + `stage`) is synced to Redis and polled by the UI; completed results are saved to PostgreSQL, cached in Redis, and rendered in `SummaryView` (with Mermaid architecture flowchart), `ReadmeView` (with `Markdown` / `Flowchart` toggle), or `ReviewView`.
 
 ```mermaid
 flowchart TD
@@ -60,7 +63,7 @@ flowchart TD
 
     L --> M{"Estimated Tokens <= 25,000?"}
     M -- "Yes" --> N["Single-Pass: Format All Filtered Files (55%)"]
-    M -- "No" --> O["Run Selective Context: fileTree + <= 20,000 Tokens (PR files -> Configs -> Entrypoints -> Modules)"]
+    M -- "No" --> O["Run Selective Context: fileTree + <= 20,000 Tokens (Mode-Aware Tier Budgets)"]
 
     O --> P{"Selected Context <= 25,000 Tokens?"}
     P -- "Yes" --> Q["Send Selective Context in 1 LLM Call (55%)"]
@@ -72,7 +75,7 @@ flowchart TD
 
     S -- "Success" --> T["Save Result to Postgres & Cache in Redis (95%)"]
     T --> H2["Cleanup Temp Repo -> Status: COMPLETED (100%)"]
-    H --> U["UI Renders SummaryView / ReadmeView / ReviewView"]
+    H --> U["UI Renders SummaryView (Flowchart) / ReadmeView (Toggle) / ReviewView"]
     H2 --> U
 
     S -- "Failure" --> V["Save User Error Message in Redis + Log Dev Phase Diagnostics"]

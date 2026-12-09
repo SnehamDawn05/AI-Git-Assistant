@@ -22,8 +22,20 @@ function extractJson(text: string): string {
   return cleaned;
 }
 
+function stripMermaidFences(diagram: string): string {
+  return diagram
+    .replace(/^```(?:mermaid)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+}
+
 export function parseSummaryResult(response: string): SummaryResult {
-  return JSON.parse(extractJson(response)) as SummaryResult;
+  const parsed = JSON.parse(extractJson(response)) as SummaryResult;
+  if (typeof parsed.flowchart === "string") {
+    const cleaned = stripMermaidFences(parsed.flowchart);
+    parsed.flowchart = cleaned || undefined;
+  }
+  return parsed;
 }
 
 export function parseReadmeResult(response: string): ReadmeResult {

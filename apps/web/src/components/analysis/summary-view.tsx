@@ -6,9 +6,11 @@ import {
   FileText,
   Folder,
   Lightbulb,
+  Workflow,
   Wrench,
 } from "lucide-react";
 
+import { MermaidDiagram } from "./mermaid-diagram";
 import { SectionCard } from "./section-card";
 
 export interface SummaryModuleObject {
@@ -25,6 +27,7 @@ export interface SummaryModuleObject {
 export interface SummaryData {
   overview: string;
   architecture: string;
+  flowchart?: string;
   techStack: unknown[];
   modules: Array<string | SummaryModuleObject>;
   strengths: unknown[];
@@ -96,6 +99,16 @@ export function SummaryView({ data }: { data: SummaryData }) {
           {data?.architecture ?? "No architecture details available."}
         </p>
       </SectionCard>
+
+      {data?.flowchart && (
+        <SectionCard
+          title="Architecture Flowchart"
+          icon={<Workflow className="h-4 w-4 text-sky-400" />}
+          accentColor="from-sky-500 to-cyan-500"
+        >
+          <MermaidDiagram chart={data.flowchart} />
+        </SectionCard>
+      )}
 
       <SectionCard
         title="Tech Stack"

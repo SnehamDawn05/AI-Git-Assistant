@@ -29,6 +29,10 @@ The README should include:
 
 ## Tech Stack
 
+## Architecture
+
+Include a valid Mermaid flowchart (\`\`\`mermaid ... \`\`\`) in this section showing the high-level architecture and data/request flow. Quote node labels containing spaces or special characters (e.g. \`A["Web App"]\`).
+
 ## Folder Structure
 
 ## Installation
@@ -43,6 +47,6 @@ The README should include:
 
 Return ONLY markdown.
 
-Do not wrap the markdown in triple backticks.
+Do not wrap the entire README in triple backticks (only use triple backticks for code blocks and the Mermaid diagram inside the markdown).
 `;
 }

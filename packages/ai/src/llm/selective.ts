@@ -10,6 +10,10 @@ import {
 } from "../chunk/index.js";
 
 import { SELECTIVE_CONTEXT_TOKEN_BUDGET } from "./config.js";
+import type { AnalysisMode } from "./mapreduce.js";
+
+const SUMMARY_TIER3_MAX_RATIO = 0.15;
+const SUMMARY_TIER4_MAX_RATIO = 0.25;
 
 const ROOT_CONFIG_NAMES = new Set([
   "readme.md",
@@ -62,6 +66,10 @@ function getModuleGroup(filePath: string): string {
   return `${parts[0]}/${parts[1]}`;
 }
 
+function isRootReadme(filePath: string): boolean {
+  return normalizePath(filePath).toLowerCase() === "readme.md";
+}
+
 function isRootOrConfig(filePath: string): boolean {
   const normalized = normalizePath(filePath).toLowerCase();
   const base = path.posix.basename(normalized);
@@ -94,6 +102,7 @@ export function selectRepositoryContext(
   fileTree: string,
   priorityPaths: string[] = [],
   tokenBudget = SELECTIVE_CONTEXT_TOKEN_BUDGET,
+  mode: AnalysisMode = "review",
 ): SelectiveContextResult {
   const prioritySet = new Set(priorityPaths.map(normalizePath));
   const priorityDirs = new Set(
@@ -111,19 +120,35 @@ export function selectRepositoryContext(
   const selectedPaths = new Set<string>();
   let usedTokens = 0;
 
-  const tryAdd = (file: RepositoryFile, force = false): boolean => {
+  const tryAdd = (file: RepositoryFile, force = false): number => {
     const norm = normalizePath(file.path);
-    if (selectedPaths.has(norm)) return false;
+    if (selectedPaths.has(norm)) return 0;
 
     const tokens = estimateFileTokens(file);
     if (!force && selected.length > 0 && usedTokens + tokens > tokenBudget) {
-      return false;
+      return 0;
     }
 
     selected.push(file);
     selectedPaths.add(norm);
     usedTokens += tokens;
-    return true;
+    return tokens;
+  };
+
+  const addTier = (
+    predicate: (file: RepositoryFile) => boolean,
+    maxTierTokens: number | null = null,
+    initialTierTokens = 0,
+  ) => {
+    let tierTokens = initialTierTokens;
+    for (const file of files) {
+      if (!predicate(file)) continue;
+      const tokens = estimateFileTokens(file);
+      if (maxTierTokens !== null && tierTokens + tokens > maxTierTokens) {
+        continue;
+      }
+      tierTokens += tryAdd(file);
+    }
   };
 
   // Tier 1: Exact PR changed files (always included)
@@ -135,27 +160,31 @@ export function selectRepositoryContext(
 
   // Tier 2: Sibling files in PR-changed directories
   if (priorityDirs.size > 0) {
+    addTier((file) =>
+      priorityDirs.has(path.posix.dirname(normalizePath(file.path))),
+    );
+  }
+
+  // Tier 3: Root manifests, configs, and README (summary: force root README, cap tier at 15%)
+  let tier3InitialTokens = 0;
+  if (mode === "summary") {
     for (const file of files) {
-      const dir = path.posix.dirname(normalizePath(file.path));
-      if (priorityDirs.has(dir)) {
-        tryAdd(file);
+      if (isRootReadme(file.path)) {
+        tier3InitialTokens += tryAdd(file, true);
       }
     }
   }
+  addTier(
+    (file) => isRootOrConfig(file.path),
+    mode === "summary" ? tokenBudget * SUMMARY_TIER3_MAX_RATIO : null,
+    tier3InitialTokens,
+  );
 
-  // Tier 3: Root manifests, configs, and README
-  for (const file of files) {
-    if (isRootOrConfig(file.path)) {
-      tryAdd(file);
-    }
-  }
-
-  // Tier 4: Key entrypoints
-  for (const file of files) {
-    if (isEntrypoint(file.path)) {
-      tryAdd(file);
-    }
-  }
+  // Tier 4: Key entrypoints (summary: cap tier at 25%)
+  addTier(
+    (file) => isEntrypoint(file.path),
+    mode === "summary" ? tokenBudget * SUMMARY_TIER4_MAX_RATIO : null,
+  );
 
   // Tier 5: Round-robin representative files across module groups
   const groups = new Map<string, RepositoryFile[]>();
@@ -173,7 +202,7 @@ export function selectRepositoryContext(
     addedInRound = false;
     for (const list of groups.values()) {
       const next = list.shift();
-      if (next && tryAdd(next)) {
+      if (next && tryAdd(next) > 0) {
         addedInRound = true;
       }
     }
